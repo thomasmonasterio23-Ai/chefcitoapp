@@ -63,7 +63,7 @@ export default function App() {
   const [decideError, setDecideError] = useState(null);
   const [comprados, setComprados] = useState({});
 
-  const [view, setView] = useState("inicio");
+  const [view, setView] = useState("bienvenida");
   const [history, setHistory] = useState([]);
 
   const [editingMemberId, setEditingMemberId] = useState(null);
@@ -75,6 +75,8 @@ export default function App() {
   const [newMemberNombre, setNewMemberNombre] = useState("");
   const [newMemberEsNino, setNewMemberEsNino] = useState(false);
   const [newMemberPorcion, setNewMemberPorcion] = useState("1.0");
+
+  const [showIntro, setShowIntro] = useState(true);
 
   function loadHistory() {
     fetch(HISTORY_URL)
@@ -97,6 +99,11 @@ export default function App() {
 
   useEffect(() => {
     loadFamilies();
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => setShowIntro(false), 1600);
+    return () => clearTimeout(t);
   }, []);
 
   async function handleAdd(memberId, tipo) {
@@ -180,18 +187,116 @@ export default function App() {
 
   const familiaNombre = families[0]?.nombre || "";
 
+  if (view === "bienvenida") {
+    return (
+      <>
+        {showIntro && (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F5EDE0]">
+            <div className="flex h-20 w-20 items-center justify-center rounded-3xl shadow-xl animate-pulse" style={{ background: "linear-gradient(135deg, #FF7A30 0%, #D01F00 100%)" }}>
+              <svg viewBox="0 0 36 36" className="h-10 w-10" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <g transform="rotate(-8 18 18)">
+                  <circle cx="10" cy="13" r="5.5" fill="white" />
+                  <circle cx="18" cy="10.5" r="6.5" fill="white" />
+                  <circle cx="26" cy="13" r="5.5" fill="white" />
+                  <rect x="10" y="17" width="16" height="8.5" rx="2" fill="white" />
+                  <rect x="11.5" y="24" width="13" height="2" rx="1" fill="white" />
+                </g>
+                <path d="M30.5 7 C31.5 5.8 32 4.5 31 3.2" stroke="white" strokeWidth="1.3" strokeLinecap="round" opacity="0.75" />
+                <path d="M33.2 9.2 C34.2 8 34.6 6.7 33.7 5.5" stroke="white" strokeWidth="1.1" strokeLinecap="round" opacity="0.5" />
+              </svg>
+            </div>
+            <p className="mt-4 text-sm font-extrabold tracking-widest text-[#FF7A30] animate-pulse">Chefcito</p>
+          </div>
+        )}
+        <div className="min-h-screen bg-[#F5EDE0] flex items-center justify-center px-6 py-10 text-stone-800 antialiased">
+          <div className="w-full max-w-md rounded-[28px] border border-[#E9DDC8] bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl shadow-md" style={{ background: "linear-gradient(135deg, #FF7A30 0%, #D01F00 100%)" }}>
+            <svg viewBox="0 0 36 36" className="h-9 w-9" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <g transform="rotate(-8 18 18)">
+                <circle cx="10" cy="13" r="5.5" fill="white" />
+                <circle cx="18" cy="10.5" r="6.5" fill="white" />
+                <circle cx="26" cy="13" r="5.5" fill="white" />
+                <rect x="10" y="17" width="16" height="8.5" rx="2" fill="white" />
+                <rect x="11.5" y="24" width="13" height="2" rx="1" fill="white" />
+              </g>
+              <path d="M30.5 7 C31.5 5.8 32 4.5 31 3.2" stroke="white" strokeWidth="1.3" strokeLinecap="round" opacity="0.75" />
+              <path d="M33.2 9.2 C34.2 8 34.6 6.7 33.7 5.5" stroke="white" strokeWidth="1.1" strokeLinecap="round" opacity="0.5" />
+            </svg>
+          </div>
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-[#FF7A30]">
+            Chefcito
+          </h1>
+          <p className="mt-3 text-sm font-semibold text-stone-700">
+            Bienvenido de nuevo, {familiaNombre || "familia"}!
+          </p>
+          <p className="mt-1 text-xs text-stone-400">Tu planificador familiar te espera</p>
+          <button
+            onClick={() => setView("inicio")}
+            className="mt-6 inline-flex w-full items-center justify-center rounded-full bg-[#FF7A30] px-6 py-3.5 text-base font-extrabold tracking-tight text-white shadow-md transition hover:bg-[#E66A2A] hover:shadow-lg active:scale-[0.98]"
+          >
+            Entrar
+          </button>
+          <div className="my-6 flex items-center gap-3">
+            <div className="h-px flex-1 bg-[#E9DDC8]" />
+            <span className="rounded-full border border-[#E9DDC8] bg-[#F5EDE0] px-3 py-0.5 text-xs font-medium text-stone-400">o</span>
+            <div className="h-px flex-1 bg-[#E9DDC8]" />
+          </div>
+          <button
+            type="button"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#E9DDC8] bg-white px-6 py-3 text-sm font-semibold text-stone-700 shadow-sm"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+            </svg>
+            Continuar con Google
+          </button>
+          <p className="mt-3 text-[11px] leading-relaxed text-stone-400">
+            Ejemplo de flujo de registro — en esta demo no hace falta, tu familia ya está guardada
+          </p>
+        </div>
+      </div>
+      </>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#F5EDE0] text-stone-800 antialiased">
-      <header className="sticky top-0 z-20 border-b border-[#E9DDC8] bg-white/90 backdrop-blur">
+    <>
+      {showIntro && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F5EDE0]">
+          <div className="flex h-20 w-20 items-center justify-center rounded-3xl shadow-xl animate-pulse" style={{ background: "linear-gradient(135deg, #FF7A30 0%, #D01F00 100%)" }}>
+            <svg viewBox="0 0 36 36" className="h-10 w-10" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <g transform="rotate(-8 18 18)">
+                <circle cx="10" cy="13" r="5.5" fill="white" />
+                <circle cx="18" cy="10.5" r="6.5" fill="white" />
+                <circle cx="26" cy="13" r="5.5" fill="white" />
+                <rect x="10" y="17" width="16" height="8.5" rx="2" fill="white" />
+                <rect x="11.5" y="24" width="13" height="2" rx="1" fill="white" />
+              </g>
+              <path d="M30.5 7 C31.5 5.8 32 4.5 31 3.2" stroke="white" strokeWidth="1.3" strokeLinecap="round" opacity="0.75" />
+              <path d="M33.2 9.2 C34.2 8 34.6 6.7 33.7 5.5" stroke="white" strokeWidth="1.1" strokeLinecap="round" opacity="0.5" />
+            </svg>
+          </div>
+          <p className="mt-4 text-sm font-extrabold tracking-widest text-[#FF7A30] animate-pulse">Chefcito</p>
+        </div>
+      )}
+      <div className="min-h-screen bg-[#F5EDE0] text-stone-800 antialiased">
+        <header className="sticky top-0 z-20 border-b border-[#E9DDC8] bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF7A30] shadow-sm sm:h-10 sm:w-10 sm:rounded-2xl">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl shadow-sm sm:h-10 sm:w-10 sm:rounded-2xl" style={{ background: "linear-gradient(135deg, #FF7A30 0%, #D01F00 100%)" }}>
               <svg viewBox="0 0 36 36" className="h-5 w-5 sm:h-6 sm:w-6" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <circle cx="10" cy="12" r="6" fill="white" />
-                <circle cx="18" cy="9.5" r="7" fill="white" />
-                <circle cx="26" cy="12" r="6" fill="white" />
-                <rect x="10" y="15" width="16" height="9" rx="2" fill="white" />
-                <rect x="12" y="22.5" width="12" height="2.5" rx="1" fill="#FF7A30" />
+                <g transform="rotate(-8 18 18)">
+                  <circle cx="10" cy="13" r="5.5" fill="white" />
+                  <circle cx="18" cy="10.5" r="6.5" fill="white" />
+                  <circle cx="26" cy="13" r="5.5" fill="white" />
+                  <rect x="10" y="17" width="16" height="8.5" rx="2" fill="white" />
+                  <rect x="11.5" y="24" width="13" height="2" rx="1" fill="white" />
+                </g>
+                <path d="M30.5 7 C31.5 5.8 32 4.5 31 3.2" stroke="white" strokeWidth="1.3" strokeLinecap="round" opacity="0.75" />
+                <path d="M33.2 9.2 C34.2 8 34.6 6.7 33.7 5.5" stroke="white" strokeWidth="1.1" strokeLinecap="round" opacity="0.5" />
               </svg>
             </div>
             <div>
@@ -802,5 +907,6 @@ export default function App() {
         )}
       </main>
     </div>
+    </>
   );
 }
