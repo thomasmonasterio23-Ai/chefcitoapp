@@ -44,4 +44,8 @@ db.exec(`
   );
 `);
 
+try {
+  db.exec("ALTER TABLE members ADD COLUMN plan_nutricional TEXT DEFAULT ''");
+} catch {}
+
 export { db, DB_PATH };

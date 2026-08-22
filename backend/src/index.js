@@ -19,7 +19,7 @@ app.get("/api/family", (_req, res) => {
   const result = families.map((f) => {
     const members = db
       .prepare(
-        "SELECT id, nombre, portion_scale, es_nino FROM members WHERE family_id = ?"
+        "SELECT id, nombre, portion_scale, es_nino, plan_nutricional FROM members WHERE family_id = ?"
       )
       .all(f.id)
       .map((m) => {
@@ -77,7 +77,7 @@ app.delete("/api/preferences/:id", (req, res) => {
 });
 
 app.post("/api/members", (req, res) => {
-  const { nombre, es_nino, portion_scale, family_id } = req.body;
+  const { nombre, es_nino, portion_scale, family_id, plan_nutricional } = req.body;
   const cleanNombre = (nombre || "").trim();
   if (!cleanNombre) return res.status(400).json({ error: "nombre requerido" });
   const esNinoValue = es_nino ? 1 : 0;
@@ -94,10 +94,11 @@ app.post("/api/members", (req, res) => {
     const fam = db.prepare("SELECT id FROM families WHERE id = ?").get(familyId);
     if (!fam) return res.status(404).json({ error: "familia no encontrada" });
   }
+  const plan = (plan_nutricional || "").trim();
   const result = db
-    .prepare("INSERT INTO members (family_id, nombre, portion_scale, es_nino) VALUES (?, ?, ?, ?)")
-    .run(familyId, cleanNombre, porcion, esNinoValue);
-  res.status(201).json({ id: result.lastInsertRowid, nombre: cleanNombre, portion_scale: porcion, es_nino: esNinoValue, family_id: familyId });
+    .prepare("INSERT INTO members (family_id, nombre, portion_scale, es_nino, plan_nutricional) VALUES (?, ?, ?, ?, ?)")
+    .run(familyId, cleanNombre, porcion, esNinoValue, plan);
+  res.status(201).json({ id: result.lastInsertRowid, nombre: cleanNombre, portion_scale: porcion, es_nino: esNinoValue, family_id: familyId, plan_nutricional: plan });
 });
 
 app.delete("/api/members/:id", (req, res) => {
@@ -106,6 +107,16 @@ app.delete("/api/members/:id", (req, res) => {
   if (!member) return res.status(404).json({ error: "integrante no encontrado" });
   db.prepare("DELETE FROM members WHERE id = ?").run(id);
   res.json({ ok: true });
+});
+
+app.put("/api/members/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const member = db.prepare("SELECT id FROM members WHERE id = ?").get(id);
+  if (!member) return res.status(404).json({ error: "integrante no encontrado" });
+  const plan = (req.body.plan_nutricional ?? "").toString().trim();
+  db.prepare("UPDATE members SET plan_nutricional = ? WHERE id = ?").run(plan, id);
+  const updated = db.prepare("SELECT id, nombre, portion_scale, es_nino, plan_nutricional FROM members WHERE id = ?").get(id);
+  res.json(updated);
 });
 
 const PORT = process.env.PORT || 4000;
