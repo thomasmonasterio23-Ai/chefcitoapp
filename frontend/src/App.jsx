@@ -59,6 +59,7 @@ export default function App() {
 
   const [decision, setDecision] = useState(null);
   const [deciding, setDeciding] = useState(false);
+  const [thinking, setThinking] = useState(false);
   const [decideError, setDecideError] = useState(null);
   const [comprados, setComprados] = useState({});
 
@@ -159,10 +160,12 @@ export default function App() {
 
   async function decidir() {
     setDeciding(true);
+    setThinking(true);
     setDecideError(null);
+    const delay = new Promise((r) => setTimeout(r, 1400));
     try {
-      const r = await fetch(DECIDE_URL, { method: "POST" });
-      const data = await r.json();
+      const fetchPromise = fetch(DECIDE_URL, { method: "POST" }).then((r) => r.json());
+      const [data] = await Promise.all([fetchPromise, delay]);
       if (data.error) throw new Error(data.error);
       setDecision(data);
       setComprados({});
@@ -170,6 +173,7 @@ export default function App() {
     } catch (e) {
       setDecideError(e.message);
     } finally {
+      setThinking(false);
       setDeciding(false);
     }
   }
@@ -179,10 +183,10 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F5EDE0] text-stone-800 antialiased">
       <header className="sticky top-0 z-20 border-b border-[#E9DDC8] bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FF7A30] shadow-sm">
-              <svg viewBox="0 0 36 36" className="h-6 w-6" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF7A30] shadow-sm sm:h-10 sm:w-10 sm:rounded-2xl">
+              <svg viewBox="0 0 36 36" className="h-5 w-5 sm:h-6 sm:w-6" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <circle cx="10" cy="12" r="6" fill="white" />
                 <circle cx="18" cy="9.5" r="7" fill="white" />
                 <circle cx="26" cy="12" r="6" fill="white" />
@@ -191,52 +195,52 @@ export default function App() {
               </svg>
             </div>
             <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-[#FF7A30]">
+              <h1 className="text-2xl font-extrabold tracking-tight text-[#FF7A30] sm:text-3xl">
                 Chefcito
               </h1>
               {familiaNombre && (
-                <p className="text-xs font-semibold tracking-wide text-stone-500">
+                <p className="hidden text-xs font-semibold tracking-wide text-stone-500 sm:block">
                   {familiaNombre}
                 </p>
               )}
             </div>
           </div>
-          <nav className="flex items-center gap-1.5">
+          <nav className="flex items-center gap-1 sm:gap-1.5">
             <button
               onClick={() => setView("inicio")}
               className={
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition " +
+                "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-sm font-semibold transition sm:px-3.5 sm:py-2 " +
                 (view === "inicio"
                   ? "bg-[#FF7A30] text-white shadow-md"
                   : "border border-[#E9DDC8] bg-white text-stone-600 hover:bg-[#F5EDE0]")
               }
             >
-              <Home size={15} />
-              Inicio
+              <Home size={16} />
+              <span className="hidden sm:inline">Inicio</span>
             </button>
             <button
               onClick={() => setView("familia")}
               className={
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition " +
+                "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-sm font-semibold transition sm:px-3.5 sm:py-2 " +
                 (view === "familia"
                   ? "bg-[#FF7A30] text-white shadow-md"
                   : "border border-[#E9DDC8] bg-white text-stone-600 hover:bg-[#F5EDE0]")
               }
             >
-              <Users size={15} />
-              Familia
+              <Users size={16} />
+              <span className="hidden sm:inline">Familia</span>
             </button>
             <button
               onClick={() => setView("compras")}
               className={
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition " +
+                "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-sm font-semibold transition sm:px-3.5 sm:py-2 " +
                 (view === "compras"
                   ? "bg-[#FF7A30] text-white shadow-md"
                   : "border border-[#E9DDC8] bg-white text-stone-600 hover:bg-[#F5EDE0]")
               }
             >
-              <ShoppingCart size={15} />
-              Compras
+              <ShoppingCart size={16} />
+              <span className="hidden sm:inline">Compras</span>
             </button>
             <button
               onClick={() => {
@@ -244,20 +248,20 @@ export default function App() {
                 loadHistory();
               }}
               className={
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition " +
+                "inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-sm font-semibold transition sm:px-3.5 sm:py-2 " +
                 (view === "historial"
                   ? "bg-[#FF7A30] text-white shadow-md"
                   : "border border-[#E9DDC8] bg-white text-stone-600 hover:bg-[#F5EDE0]")
               }
             >
-              <History size={15} />
-              Historial
+              <History size={16} />
+              <span className="hidden sm:inline">Historial</span>
             </button>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-6">
+      <main className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6">
         {view === "historial" ? (
           <section className="mx-auto max-w-3xl rounded-[22px] border border-[#E9DDC8] bg-white p-6 shadow-sm">
             <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight text-stone-900">
@@ -709,7 +713,21 @@ export default function App() {
                 </p>
               )}
 
-              {decision && (
+              {thinking && (
+                <div className="rounded-[22px] border border-[#E9DDC8] bg-white p-8 text-center shadow-sm">
+                  <Sparkles size={28} className="mx-auto animate-pulse text-[#FF7A30]" />
+                  <p className="mt-3 text-sm font-semibold text-stone-700">
+                    Chefcito está pensando<span className="animate-pulse">...</span>
+                  </p>
+                  <div className="mt-4 flex justify-center gap-1.5">
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-[#FF7A30]" style={{ animationDelay: "0ms" }} />
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-[#FF7A30]" style={{ animationDelay: "150ms" }} />
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-[#FF7A30]" style={{ animationDelay: "300ms" }} />
+                  </div>
+                </div>
+              )}
+
+              {!thinking && decision && (
                 <section className="rounded-[22px] border border-[#E9DDC8] bg-white p-6 shadow-sm">
                   <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight text-stone-900">
                     <ChefHat size={20} className="text-[#FF7A30]" />
