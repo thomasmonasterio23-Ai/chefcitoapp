@@ -102,7 +102,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => setShowIntro(false), 1600);
+    const t = setTimeout(() => setShowIntro(false), 3500);
     return () => clearTimeout(t);
   }, []);
 
