@@ -81,6 +81,7 @@ export default function App() {
   const [newMemberPorcion, setNewMemberPorcion] = useState("1.0");
 
   const [showIntro, setShowIntro] = useState(true);
+  const [isFadingOut, setIsFadingOut] = useState(false);
 
   function loadHistory() {
     fetch(HISTORY_URL)
@@ -106,8 +107,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => setShowIntro(false), 3500);
-    return () => clearTimeout(t);
+    const fadeTimer = setTimeout(() => setIsFadingOut(true), 3100);
+    const hideTimer = setTimeout(() => setShowIntro(false), 3500);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+    };
   }, []);
 
   async function handleAdd(memberId, tipo) {
@@ -218,7 +223,7 @@ export default function App() {
     return (
       <>
         {showIntro && (
-          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F5EDE0]">
+          <div className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F5EDE0] transition-opacity duration-500 ${isFadingOut ? "opacity-0" : "opacity-100"}`}>
             <div className="flex h-20 w-20 items-center justify-center rounded-3xl shadow-xl animate-pulse" style={{ background: "linear-gradient(135deg, #FF7A30 0%, #D01F00 100%)" }}>
               <svg viewBox="0 0 36 36" className="h-10 w-10" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <g transform="rotate(-8 18 18)">
