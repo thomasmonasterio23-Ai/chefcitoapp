@@ -34,9 +34,9 @@ app.get("/api/family", (_req, res) => {
   res.json(result);
 });
 
-app.post("/api/decide", (_req, res) => {
+app.post("/api/decide", async (_req, res) => {
   try {
-    res.json(decide());
+    res.json(await decide());
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -52,8 +52,8 @@ app.get("/api/history", (_req, res) => {
 app.post("/api/members/:memberId/preferences", (req, res) => {
   const memberId = Number(req.params.memberId);
   const { tipo, alimento } = req.body;
-  if (!["like", "dislike"].includes(tipo)) {
-    return res.status(400).json({ error: "tipo debe ser like o dislike" });
+  if (!["like", "dislike", "safe_food", "avoid", "cannot_eat"].includes(tipo)) {
+    return res.status(400).json({ error: "tipo debe ser like, dislike, safe_food, avoid o cannot_eat" });
   }
   const clean = (alimento || "").trim();
   if (!clean) return res.status(400).json({ error: "alimento requerido" });
@@ -69,8 +69,8 @@ app.delete("/api/preferences/:id", (req, res) => {
   const id = Number(req.params.id);
   const pref = db.prepare("SELECT id, tipo FROM preferences WHERE id = ?").get(id);
   if (!pref) return res.status(404).json({ error: "preferencia no encontrada" });
-  if (!["like", "dislike"].includes(pref.tipo)) {
-    return res.status(400).json({ error: "solo se pueden eliminar gustos/disgustos en esta fase" });
+  if (!["like", "dislike", "safe_food", "avoid", "cannot_eat"].includes(pref.tipo)) {
+    return res.status(400).json({ error: "tipo inválido" });
   }
   db.prepare("DELETE FROM preferences WHERE id = ?").run(id);
   res.json({ ok: true });
@@ -111,10 +111,39 @@ app.delete("/api/members/:id", (req, res) => {
 
 app.put("/api/members/:id", (req, res) => {
   const id = Number(req.params.id);
-  const member = db.prepare("SELECT id FROM members WHERE id = ?").get(id);
-  if (!member) return res.status(404).json({ error: "integrante no encontrado" });
-  const plan = (req.body.plan_nutricional ?? "").toString().trim();
-  db.prepare("UPDATE members SET plan_nutricional = ? WHERE id = ?").run(plan, id);
+  const existing = db.prepare("SELECT * FROM members WHERE id = ?").get(id);
+  if (!existing) return res.status(404).json({ error: "integrante no encontrado" });
+  let nombre = existing.nombre;
+  if (req.body.nombre !== undefined) {
+    const clean = req.body.nombre.toString().trim();
+    if (!clean) return res.status(400).json({ error: "nombre requerido" });
+    nombre = clean;
+  }
+  let portion_scale = existing.portion_scale;
+  if (req.body.portion_scale !== undefined) {
+    const p = Number(req.body.portion_scale);
+    if (!Number.isFinite(p) || p <= 0) return res.status(400).json({ error: "portion_scale inválido" });
+    portion_scale = p;
+  }
+  let es_nino = existing.es_nino;
+  if (req.body.es_nino !== undefined) {
+    const v = req.body.es_nino;
+    if (typeof v === "boolean") es_nino = v ? 1 : 0;
+    else if (typeof v === "number") es_nino = v ? 1 : 0;
+    else if (typeof v === "string") es_nino = v === "1" || v.toLowerCase() === "true" ? 1 : 0;
+    else es_nino = v ? 1 : 0;
+  }
+  let plan_nutricional = existing.plan_nutricional;
+  if (req.body.plan_nutricional !== undefined) {
+    plan_nutricional = req.body.plan_nutricional.toString().trim();
+  }
+  db.prepare("UPDATE members SET nombre = ?, portion_scale = ?, es_nino = ?, plan_nutricional = ? WHERE id = ?").run(
+    nombre,
+    portion_scale,
+    es_nino,
+    plan_nutricional,
+    id
+  );
   const updated = db.prepare("SELECT id, nombre, portion_scale, es_nino, plan_nutricional FROM members WHERE id = ?").get(id);
   res.json(updated);
 });

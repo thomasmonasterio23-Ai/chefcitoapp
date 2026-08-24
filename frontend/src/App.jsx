@@ -14,6 +14,8 @@ import {
   UserPlus,
   Users,
   HeartPulse,
+  ShieldCheck,
+  Ban,
 } from "lucide-react";
 
 const API_URL = "http://localhost:4000/api/family";
@@ -70,6 +72,8 @@ export default function App() {
   const [newLike, setNewLike] = useState({});
   const [newDislike, setNewDislike] = useState({});
   const [newPlan, setNewPlan] = useState({});
+  const [newSafeFood, setNewSafeFood] = useState({});
+  const [newRestriccion, setNewRestriccion] = useState({});
 
   const [showAddMember, setShowAddMember] = useState(false);
   const [newMemberNombre, setNewMemberNombre] = useState("");
@@ -107,10 +111,11 @@ export default function App() {
   }, []);
 
   async function handleAdd(memberId, tipo) {
-    const draft =
-      tipo === "like"
-        ? (newLike[memberId] || "").trim()
-        : (newDislike[memberId] || "").trim();
+    let draft = "";
+    if (tipo === "like") draft = (newLike[memberId] || "").trim();
+    else if (tipo === "dislike") draft = (newDislike[memberId] || "").trim();
+    else if (tipo === "safe_food") draft = (newSafeFood[memberId] || "").trim();
+    else if (tipo === "avoid" || tipo === "cannot_eat") draft = (newRestriccion[memberId] || "").trim();
     if (!draft) return;
     await fetch(`http://localhost:4000/api/members/${memberId}/preferences`, {
       method: "POST",
@@ -118,7 +123,9 @@ export default function App() {
       body: JSON.stringify({ tipo, alimento: draft }),
     });
     if (tipo === "like") setNewLike((p) => ({ ...p, [memberId]: "" }));
-    else setNewDislike((p) => ({ ...p, [memberId]: "" }));
+    else if (tipo === "dislike") setNewDislike((p) => ({ ...p, [memberId]: "" }));
+    else if (tipo === "safe_food") setNewSafeFood((p) => ({ ...p, [memberId]: "" }));
+    else if (tipo === "avoid" || tipo === "cannot_eat") setNewRestriccion((p) => ({ ...p, [memberId]: "" }));
     loadFamilies();
   }
 
@@ -158,6 +165,26 @@ export default function App() {
     });
     if (editingMemberId === memberId) setEditingMemberId(null);
     setNewPlan((prev) => {
+      const n = { ...prev };
+      delete n[memberId];
+      return n;
+    });
+    setNewLike((prev) => {
+      const n = { ...prev };
+      delete n[memberId];
+      return n;
+    });
+    setNewDislike((prev) => {
+      const n = { ...prev };
+      delete n[memberId];
+      return n;
+    });
+    setNewSafeFood((prev) => {
+      const n = { ...prev };
+      delete n[memberId];
+      return n;
+    });
+    setNewRestriccion((prev) => {
       const n = { ...prev };
       delete n[memberId];
       return n;
@@ -428,6 +455,8 @@ export default function App() {
                       const disgustos = m.preferences.filter(
                         (p) => p.tipo === "dislike"
                       );
+                      const safeFoods = m.preferences.filter((p) => p.tipo === "safe_food");
+                      const restricciones = m.preferences.filter((p) => p.tipo === "avoid" || p.tipo === "cannot_eat");
                       const isEditing = editingMemberId === m.id;
                       const av = avatarStyle(m.nombre);
                       return (
@@ -632,6 +661,126 @@ export default function App() {
                                   >
                                     Agregar
                                   </button>
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <p className="flex items-center gap-1 text-xs font-bold uppercase tracking-widest text-teal-700">
+                                <ShieldCheck size={12} className="text-teal-600" />
+                                Alimentos seguros
+                              </p>
+                              <ul className="mt-2 flex flex-col gap-1.5 text-sm text-stone-700">
+                                {safeFoods.length ? (
+                                  safeFoods.map((p) => (
+                                    <li
+                                      key={p.id}
+                                      className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 shadow-sm"
+                                    >
+                                      <span className="text-xs text-stone-800">{p.alimento}</span>
+                                      {isEditing && (
+                                        <button
+                                          onClick={() => handleDelete(p.id)}
+                                          className="ml-1.5 rounded-full bg-red-50 px-1.5 py-0.5 text-xs font-bold text-[#D01F00] transition hover:bg-red-100"
+                                          title="Eliminar alimento seguro"
+                                        >
+                                          ×
+                                        </button>
+                                      )}
+                                    </li>
+                                  ))
+                                ) : (
+                                  <li className="rounded-lg bg-white px-2.5 py-1.5 text-xs text-stone-400 shadow-sm">
+                                    —
+                                  </li>
+                                )}
+                              </ul>
+                              {isEditing && (
+                                <div className="mt-2 flex gap-1.5">
+                                  <input
+                                    value={newSafeFood[m.id] || ""}
+                                    onChange={(e) =>
+                                      setNewSafeFood((prev) => ({
+                                        ...prev,
+                                        [m.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Nuevo alimento seguro"
+                                    className="flex-1 rounded-full border border-[#E9DDC8] bg-white px-2.5 py-1.5 text-xs outline-none placeholder:text-stone-400 focus:border-[#FF7A30] focus:ring-2 focus:ring-[#FF7A30]/20"
+                                  />
+                                  <button
+                                    onClick={() => handleAdd(m.id, "safe_food")}
+                                    className="rounded-full bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-700"
+                                  >
+                                    Agregar
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <p className="flex items-center gap-1 text-xs font-bold uppercase tracking-widest text-amber-700">
+                                <Ban size={12} className="text-amber-600" />
+                                Restricciones
+                              </p>
+                              <ul className="mt-2 flex flex-col gap-1.5 text-sm text-stone-700">
+                                {restricciones.length ? (
+                                  restricciones.map((p) => (
+                                    <li
+                                      key={p.id}
+                                      className={
+                                        p.tipo === "cannot_eat"
+                                          ? "flex items-center justify-between rounded-lg bg-red-50 border border-red-200 px-2.5 py-1.5 shadow-sm"
+                                          : "flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 shadow-sm"
+                                      }
+                                    >
+                                      <span className={p.tipo === "cannot_eat" ? "text-xs font-bold text-[#D01F00]" : "text-xs text-stone-800"}>
+                                        {p.alimento}
+                                        {p.tipo === "cannot_eat" && <span className="ml-1 text-[10px] font-bold">· prohibido</span>}
+                                        {p.tipo === "avoid" && <span className="ml-1 text-[10px] text-stone-400">· evitar</span>}
+                                      </span>
+                                      {isEditing && (
+                                        <button
+                                          onClick={() => handleDelete(p.id)}
+                                          className="ml-1.5 rounded-full bg-red-50 px-1.5 py-0.5 text-xs font-bold text-[#D01F00] transition hover:bg-red-100"
+                                          title="Eliminar restricción"
+                                        >
+                                          ×
+                                        </button>
+                                      )}
+                                    </li>
+                                  ))
+                                ) : (
+                                  <li className="rounded-lg bg-white px-2.5 py-1.5 text-xs text-stone-400 shadow-sm">
+                                    —
+                                  </li>
+                                )}
+                              </ul>
+                              {isEditing && (
+                                <div className="mt-2 flex flex-col gap-1.5">
+                                  <input
+                                    value={newRestriccion[m.id] || ""}
+                                    onChange={(e) =>
+                                      setNewRestriccion((prev) => ({
+                                        ...prev,
+                                        [m.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Nueva restricción"
+                                    className="w-full rounded-full border border-[#E9DDC8] bg-white px-2.5 py-1.5 text-xs outline-none placeholder:text-stone-400 focus:border-[#FF7A30] focus:ring-2 focus:ring-[#FF7A30]/20"
+                                  />
+                                  <div className="flex gap-1.5">
+                                    <button
+                                      onClick={() => handleAdd(m.id, "avoid")}
+                                      className="flex-1 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
+                                    >
+                                      Evitar
+                                    </button>
+                                    <button
+                                      onClick={() => handleAdd(m.id, "cannot_eat")}
+                                      className="flex-1 rounded-full bg-[#D01F00] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#B81B00]"
+                                    >
+                                      Prohibido
+                                    </button>
+                                  </div>
                                 </div>
                               )}
                             </div>

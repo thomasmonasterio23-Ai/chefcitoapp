@@ -2,6 +2,10 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { db } from "./db.js";
+import dotenv from "dotenv";
+import { GoogleGenerativeAI } from "@google/generative-ai";
+
+dotenv.config();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROMPT_PATH = join(__dirname, "prompts", "chefcito-system-prompt.txt");
@@ -10,6 +14,17 @@ const SYSTEM_PROMPT = readFileSync(PROMPT_PATH, "utf-8");
 function formatAmount(value) {
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function normalize(s) {
+  return s.toLowerCase().trim();
+}
+
+function matches(ingrediente, alimento) {
+  const a = normalize(ingrediente);
+  const b = normalize(alimento);
+  if (!a || !b) return false;
+  return a.includes(b) || b.includes(a);
 }
 
 const RECIPES = [
@@ -258,39 +273,164 @@ function pickRecipe(list) {
   return list[i];
 }
 
-export function decide() {
-  const family = db
-    .prepare("SELECT id, nombre FROM families LIMIT 1")
-    .get();
+function buildGeminiPrompt(family, members, prefs, recent) {
+  const memberBlocks = members
+    .map((m) => {
+      const mprefs = prefs.filter((p) => p.member_id === m.id);
+      const byTipo = (tipo) =>
+        mprefs
+          .filter((p) => p.tipo === tipo)
+          .map((p) => p.alimento)
+          .join(", ") || "ninguno";
+      return `- ${m.nombre} (${m.es_nino ? "niño" : "adulto"}, porción ${m.portion_scale}${m.plan_nutricional ? `, plan: ${m.plan_nutricional}` : ""})
+  Gustos (like): ${byTipo("like")}
+  Disgustos (dislike): ${byTipo("dislike")}
+  Alimentos seguros (safe_food): ${byTipo("safe_food")}
+  Evitar (avoid): ${byTipo("avoid")}
+  Prohibido (cannot_eat): ${byTipo("cannot_eat")}`;
+    })
+    .join("\n");
+
+  const historial = recent.length ? recent.map((r) => r.plato).join(", ") : "ninguno";
+
+  return `${SYSTEM_PROMPT}
+
+---
+CONTEXTO ACTUAL - NO inventes, usa solo estos datos:
+
+Familia: ${family.nombre}
+Equipamiento: ${family.equipamiento}
+Refrigeración: ${family.refrigeracion ? "sí" : "no"}
+
+Integrantes:
+${memberBlocks}
+
+Historial últimos 5 días (evitar repetir): ${historial}
+
+INSTRUCCIÓN:
+Decide UNA comida base con adaptaciones SOLO si son necesarias, siguiendo todas las reglas del prompt de Chefcito (una comida base, priorizar aceptación del niño, adaptaciones por porción/distribución, evitar repeticiones).
+Responde SOLO con JSON válido, sin markdown ni texto extra, con esta estructura exacta:
+{
+  "plato": "string - nombre del plato",
+  "explicacion": "string breve por qué se eligió",
+  "adaptaciones": { "Martina": "string", "Thomas": "string", "Noah": "string" },
+  "ingredientes": [ {"nombre": "string", "cantidad": "string número", "unidad": "g|ml|unidad|cucharadas|tazas", "categoria": "proteínas|verduras|carbohidratos|otros"} ],
+  "pasos": ["string", "string"],
+  "tiempos": {"preparacion": 15, "coccion": 20, "total": 35}
+}
+IMPORTANTE: Las cantidades de "ingredientes" deben ser para UNA porción estándar (portion_scale=1.0), no para la familia completa. El backend las escalará automáticamente según la suma total de porciones.
+Reglas JSON: plato no debe contener alimentos cannot_eat, prioriza safe_food/like (especialmente de niños), evita avoid/dislike, variedad real. No uses markdown, solo JSON puro.`;
+}
+
+async function callGemini(prompt) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !apiKey.trim()) throw new Error("GEMINI_API_KEY vacía");
+
+  const genAI = new GoogleGenerativeAI(apiKey);
+  const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
+
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout Gemini 8s")), 8000));
+
+  const geminiPromise = model.generateContent(prompt).then((result) => result.response.text());
+
+  const text = await Promise.race([geminiPromise, timeout]);
+
+  let jsonStr = text.trim();
+  const codeBlock = jsonStr.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (codeBlock) jsonStr = codeBlock[1];
+  const start = jsonStr.indexOf("{");
+  const end = jsonStr.lastIndexOf("}");
+  if (start === -1 || end === -1) throw new Error("Respuesta Gemini sin JSON");
+  jsonStr = jsonStr.slice(start, end + 1);
+  const data = JSON.parse(jsonStr);
+  return data;
+}
+
+function validateGeminiResponse(data, members) {
+  if (!data || typeof data.plato !== "string" || !data.plato.trim()) throw new Error("plato inválido");
+  if (typeof data.explicacion !== "string" || !data.explicacion.trim()) throw new Error("explicacion inválida");
+  if (!data.adaptaciones || typeof data.adaptaciones !== "object") throw new Error("adaptaciones inválidas");
+  if (!Array.isArray(data.ingredientes) || data.ingredientes.length === 0) throw new Error("ingredientes inválidos");
+  for (const ing of data.ingredientes) {
+    if (!ing.nombre || !ing.cantidad || !ing.unidad || !ing.categoria) throw new Error("ingrediente incompleto");
+  }
+  if (!Array.isArray(data.pasos) || data.pasos.length === 0) throw new Error("pasos inválidos");
+  if (!data.tiempos || typeof data.tiempos.preparacion !== "number" || typeof data.tiempos.coccion !== "number" || typeof data.tiempos.total !== "number")
+    throw new Error("tiempos inválidos");
+  // Validar que adaptaciones cubra al menos a los miembros (puede tener más)
+  for (const m of members) {
+    if (!data.adaptaciones[m.nombre]) throw new Error(`falta adaptación para ${m.nombre}`);
+  }
+  return data;
+}
+
+function fallbackDecide() {
+  const family = db.prepare("SELECT id, nombre FROM families LIMIT 1").get();
+  if (!family) throw new Error("No hay familia cargada");
   const members = db
-    .prepare(
-      "SELECT id, nombre, portion_scale, es_nino FROM members WHERE family_id = ?"
-    )
+    .prepare("SELECT id, nombre, portion_scale, es_nino FROM members WHERE family_id = ?")
     .all(family.id);
 
-  const recentRows = db
-    .prepare(
-      "SELECT plato FROM history WHERE fecha >= date('now', '-5 days')"
-    )
-    .all();
-  const recent = new Set(recentRows.map((r) => r.plato));
-  let available = RECIPES.filter((r) => !recent.has(r.nombre));
-  if (available.length === 0) available = RECIPES;
+  const memberIds = members.map((m) => m.id);
+  const prefs =
+    memberIds.length > 0
+      ? db
+          .prepare(`SELECT member_id, tipo, alimento FROM preferences WHERE member_id IN (${memberIds.map(() => "?").join(",")})`)
+          .all(...memberIds)
+      : [];
 
-  const recipe = pickRecipe(available);
+  const cannotEatAlimentos = prefs.filter((p) => p.tipo === "cannot_eat").map((p) => p.alimento);
+  const likeAlimentos = prefs.filter((p) => p.tipo === "like").map((p) => p.alimento);
+  const safeFoodAlimentos = prefs.filter((p) => p.tipo === "safe_food").map((p) => p.alimento);
+  const avoidAlimentos = prefs.filter((p) => p.tipo === "avoid").map((p) => p.alimento);
+  const dislikeAlimentos = prefs.filter((p) => p.tipo === "dislike").map((p) => p.alimento);
+  const childIds = new Set(members.filter((m) => m.es_nino === 1).map((m) => m.id));
+  const childSafeFoods = prefs.filter((p) => p.tipo === "safe_food" && childIds.has(p.member_id)).map((p) => p.alimento);
+
+  function recipeHasCannotEat(recipe) {
+    return recipe.ingredientes.some((ing) => cannotEatAlimentos.some((al) => matches(ing.nombre, al)));
+  }
+
+  let cannotFiltered = RECIPES.filter((r) => !recipeHasCannotEat(r));
+  if (cannotFiltered.length === 0) {
+    throw new Error("No hay recetas seguras: todas contienen alimentos prohibidos (cannot_eat)");
+  }
+
+  const recentRows = db.prepare("SELECT plato FROM history WHERE fecha >= date('now', '-5 days')").all();
+  const recent = new Set(recentRows.map((r) => r.plato));
+  let available = cannotFiltered.filter((r) => !recent.has(r.nombre));
+  if (available.length === 0) available = cannotFiltered;
+
+  function scoreRecipe(recipe) {
+    let score = 0;
+    for (const ing of recipe.ingredientes) {
+      const name = ing.nombre;
+      if (likeAlimentos.some((a) => matches(name, a))) score += 1;
+      if (safeFoodAlimentos.some((a) => matches(name, a))) score += 2;
+      if (childSafeFoods.some((a) => matches(name, a))) score += 1;
+      if (avoidAlimentos.some((a) => matches(name, a))) score -= 1;
+      if (dislikeAlimentos.some((a) => matches(name, a))) score -= 1;
+    }
+    return score;
+  }
+
+  let recipe;
+  if (available.length === 1) {
+    recipe = available[0];
+  } else {
+    const scored = available.map((r) => ({ r, score: scoreRecipe(r) }));
+    const maxScore = Math.max(...scored.map((s) => s.score));
+    const top = scored.filter((s) => s.score === maxScore).map((s) => s.r);
+    recipe = pickRecipe(top);
+  }
 
   const today = new Date().toISOString().slice(0, 10);
-  db.prepare("INSERT INTO history (fecha, plato) VALUES (?, ?)").run(
-    today,
-    recipe.nombre
-  );
+  db.prepare("INSERT INTO history (fecha, plato) VALUES (?, ?)").run(today, recipe.nombre);
 
   const adaptaciones = {};
   for (const m of members) {
     const text = m.es_nino === 1 ? recipe.nino : recipe.adulto;
-    adaptaciones[m.nombre] = text
-      .replaceAll("{nombre}", m.nombre)
-      .replaceAll("{porcion}", String(m.portion_scale));
+    adaptaciones[m.nombre] = text.replaceAll("{nombre}", m.nombre).replaceAll("{porcion}", String(m.portion_scale));
   }
 
   const totalPortions = members.reduce((sum, m) => sum + m.portion_scale, 0);
@@ -309,6 +449,77 @@ export function decide() {
     pasos: recipe.pasos,
     tiempos: recipe.tiempos,
     fallback: true,
+    fuente: "fallback",
     systemPromptLength: SYSTEM_PROMPT.length,
   };
+}
+
+export async function decide() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
+    return fallbackDecide();
+  }
+
+  try {
+    const family = db.prepare("SELECT id, nombre, equipamiento, refrigeracion FROM families LIMIT 1").get();
+    if (!family) return fallbackDecide();
+    const members = db.prepare("SELECT id, nombre, portion_scale, es_nino, plan_nutricional FROM members WHERE family_id = ?").all(family.id);
+    const memberIds = members.map((m) => m.id);
+    const prefs =
+      memberIds.length > 0
+        ? db
+            .prepare(`SELECT member_id, tipo, alimento FROM preferences WHERE member_id IN (${memberIds.map(() => "?").join(",")})`)
+            .all(...memberIds)
+        : [];
+    const recent = db.prepare("SELECT plato FROM history WHERE fecha >= date('now', '-5 days')").all();
+
+    const prompt = buildGeminiPrompt(family, members, prefs, recent);
+    const data = await callGemini(prompt);
+
+    // Validar estructura
+    validateGeminiResponse(data, members);
+
+    // Validar cannot_eat: ningún ingrediente puede contener prohibido
+    const cannotEatAlimentos = prefs.filter((p) => p.tipo === "cannot_eat").map((p) => p.alimento);
+    const hasProhibited = data.ingredientes.some((ing) => cannotEatAlimentos.some((al) => matches(ing.nombre, al)));
+    if (hasProhibited) throw new Error("Gemini propuso ingrediente prohibido (cannot_eat)");
+
+    // Escalar ingredientes por porción total (mismo cálculo que fallback) - Gemini devuelve para 1 porción
+    const totalPortions = members.reduce((sum, m) => sum + m.portion_scale, 0);
+    const escalados = data.ingredientes.map((ing) => {
+      let cantidadNum = Number(ing.cantidad);
+      if (!Number.isFinite(cantidadNum)) {
+        console.warn(`[Gemini] cantidad no numérica para ${ing.nombre}: ${ing.cantidad}, usando 100 por defecto`);
+        cantidadNum = 100;
+      }
+      return {
+        ...ing,
+        cantidad: formatAmount(cantidadNum * totalPortions),
+      };
+    });
+
+    // Guardar historial y adaptar formato final (mantener misma estructura que fallback)
+    const today = new Date().toISOString().slice(0, 10);
+    db.prepare("INSERT INTO history (fecha, plato) VALUES (?, ?)").run(today, data.plato);
+
+    // Si Gemini no devolvió adaptaciones para todos, completar con fallback style
+    const adaptaciones = {};
+    for (const m of members) {
+      adaptaciones[m.nombre] = data.adaptaciones[m.nombre] || `${m.nombre}: adaptación según tu porción ${m.portion_scale}.`;
+    }
+
+    return {
+      plato: data.plato,
+      explicacion: data.explicacion,
+      adaptaciones,
+      ingredientes: escalados,
+      pasos: data.pasos,
+      tiempos: data.tiempos,
+      fallback: false,
+      fuente: "gemini",
+      systemPromptLength: SYSTEM_PROMPT.length,
+    };
+  } catch (e) {
+    return fallbackDecide();
+  }
 }
